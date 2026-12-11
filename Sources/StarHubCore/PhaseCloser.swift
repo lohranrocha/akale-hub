@@ -89,8 +89,20 @@ public struct PhaseCloser: Sendable {
         guard try await saver.summary(project).changed == 0, before.pendingCommits == 0 || retrying else {
             throw Refusal.unsavedWork
         }
-        guard try await git.run(["rev-parse", "--verify", "-q", "refs/tags/\(tag)"], in: project).status != 0 else {
-            throw Refusal.tagExists
+        // O commit que a versão tem no destino; vazio se ela não está lá.
+        func publishedTag() async throws -> String? {
+            let listed = try await git.run(["ls-remote", destination, "refs/tags/\(tag)^{}", "refs/tags/\(tag)"], in: project)
+            guard listed.status == 0 else { throw Refusal.failed(SessionSaver.explain(listed)) }
+            // A linha com ^{} aponta o commit; vem depois da que aponta a tag.
+            return listed.stdout.split(whereSeparator: \.isNewline).last?
+                .split(whereSeparator: \.isWhitespace).first.map(String.init)
+        }
+        let local = try await git.run(["rev-parse", "--verify", "-q", "refs/tags/\(tag)^{commit}"], in: project)
+        if local.status == 0 {
+            // Só no Mac e no ponto atual: sobra de uma tentativa que não chegou a enviar.
+            let leftover = local.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == head
+            guard leftover, try await publishedTag() == nil else { throw Refusal.tagExists }
+            try await git.check(["tag", "-d", tag], in: project)
         }
         let now = try await self.plan(project)
         guard now.openTasks == plan.openTasks, now.openCriteria == plan.openCriteria else { throw Refusal.planChanged }
@@ -111,7 +123,9 @@ public struct PhaseCloser: Sendable {
                 "push", "--atomic", "--no-follow-tags", destination,
                 "\(head):\(ref)", "refs/tags/\(tag):refs/tags/\(tag)",
             ], in: project)
-        guard pushed.status == 0 else {
+        // Uma resposta perdida não quer dizer que não chegou: pergunta ao destino.
+        let arrived = pushed.status != 0 ? try? await publishedTag() == head : true
+        guard arrived == true else {
             // Nada chegou ao remoto; sem a tag local, dá para tentar de novo.
             _ = try await git.run(["tag", "-d", tag], in: project)
             throw Refusal.failed(SessionSaver.explain(pushed))

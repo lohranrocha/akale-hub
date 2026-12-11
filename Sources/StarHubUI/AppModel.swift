@@ -24,6 +24,7 @@ package final class AppModel {
     private(set) var usage: [ProviderID: Result<Usage, UsageReader.Unavailable>] = [:]
     private(set) var usageReadAt: Date?
     private var usageTask: Task<Void, Never>?
+    private var detectionTask: Task<Void, Never>?
     /// Muda a cada nova detecção, conexão ou desconexão: resultado antigo é descartado.
     private var generation: [ProviderID: Int] = [:]
     /// Projetos com uma operação de git em andamento.
@@ -94,6 +95,17 @@ package final class AppModel {
     }
 
     func detectCLIs() async {
+        // Uma verificação completa por vez: cruzadas, uma descartava os resultados da outra.
+        while let running = detectionTask { await running.value }
+        let task = Task {
+            await runDetection()
+            detectionTask = nil
+        }
+        detectionTask = task
+        await task.value
+    }
+
+    private func runDetection() async {
         // O ambiente do shell é lido uma vez e reaproveitado, inclusive pelo git.
         let loading = shell ?? Task { [loadShell] in await loadShell() }
         shell = loading
@@ -203,6 +215,8 @@ package final class AppModel {
     func checkSetup() async {
         guard let environment else { return }
         setupChecks = await Setup(environment: environment).checks(clis: clis)
+        // Só decide se abre sozinho quando já sabe das três.
+        guard clis.count == ProviderID.allCases.count else { return }
         if !offeredSetup, Setup.isBlocked(setupChecks) { showingSetup = true }
         offeredSetup = true
     }

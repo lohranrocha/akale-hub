@@ -13,6 +13,8 @@ public struct Git: Sendable {
         // Variáveis herdadas que fariam o git agir em outro repositório.
         for key in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] { environment[key] = nil }
         environment["GIT_TERMINAL_PROMPT"] = "0"
+        // `git status` pega a trava do índice só para anotar um cache; olhar não pode atrapalhar quem grava.
+        environment["GIT_OPTIONAL_LOCKS"] = "0"
         // Pelo mesmo motivo, o SSH falha em vez de esperar senha.
         if environment["GIT_SSH_COMMAND"] == nil { environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes" }
         self.environment = environment

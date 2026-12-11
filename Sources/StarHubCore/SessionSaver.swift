@@ -301,6 +301,10 @@ public struct SessionSaver: Sendable {
     ) async throws -> (Commit, String?) {
         let real = state.gitDir.appending(path: "index")
         let lock = state.gitDir.appending(path: "index.lock")
+        // Um git de uma IA segura a trava por instantes: vale esperar um pouco antes de desistir.
+        for _ in 0..<20 where FileManager.default.fileExists(atPath: lock.path(percentEncoded: false)) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         guard !FileManager.default.fileExists(atPath: lock.path(percentEncoded: false)) else { throw Refusal.gitBusy }
         let before = try? Data(contentsOf: real)
         let prepared = try await staged(project, state)

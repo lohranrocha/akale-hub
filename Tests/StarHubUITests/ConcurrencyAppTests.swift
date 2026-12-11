@@ -66,3 +66,24 @@ import Testing
     await model.store.terminateAll()
     sandbox.remove()
 }
+
+/// Duas verificações cruzadas não podem fazer o app achar que falta tudo.
+@MainActor
+@Test func verificacoesCruzadasNaoAbremOsPrimeirosPassos() async throws {
+    let sandbox = try Sandbox()
+    // As IAs demoram a responder: dá tempo de a segunda verificação atropelar a primeira.
+    for name in ["claude", "codex", "agy"] {
+        let url = sandbox.folder.appending(path: "bin/\(name)")
+        try Data("#!/bin/sh\nsleep 1\necho 9.9.9\n".utf8).write(to: url)
+    }
+    // Sem esperar a verificação da abertura: é ela que vai ser atropelada.
+    let environment = sandbox.environment
+    let model = AppModel(processEnvironment: environment, loadShell: { ShellEnvironment(variables: environment, warning: nil) })
+    try await Task.sleep(for: .milliseconds(300))
+    await model.detectCLIs()
+    try await Task.sleep(for: .milliseconds(200))
+
+    #expect(!model.showingSetup)
+    #expect(model.clis.count == 3)
+    sandbox.remove()
+}

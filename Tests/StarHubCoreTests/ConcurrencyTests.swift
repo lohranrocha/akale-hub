@@ -50,3 +50,18 @@ import Testing
     try FileManager.default.removeItem(at: sandbox.project.appending(path: ".git/index.lock"))
     #expect(try await sandbox.git.check(["log", "--format=%s"], in: sandbox.project) == "Cria projeto Um")
 }
+
+@Test func travaPassageiraDeOutroGitEhEsperada() async throws {
+    let sandbox = try await Published()
+    defer { sandbox.remove() }
+    try sandbox.write("a.md", "a")
+    let lock = sandbox.project.appending(path: ".git/index.lock")
+    try Data().write(to: lock)
+    let release = Task {
+        try await Task.sleep(for: .milliseconds(600))
+        try FileManager.default.removeItem(at: lock)
+    }
+
+    #expect(try await SessionSaver(git: sandbox.git).save(sandbox.project, message: "").push == .pushed)
+    try await release.value
+}

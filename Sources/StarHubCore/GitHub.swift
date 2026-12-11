@@ -128,9 +128,35 @@ public struct GitHub: Sendable {
         if !options.homepage.isEmpty { arguments.append("--homepage=\(options.homepage)") }
         if !options.issues { arguments.append("--disable-issues") }
         if !options.wiki { arguments.append("--disable-wiki") }
-        try await run(arguments)
+        if try await isAlreadyCreated(options, for: project, git: git) {
+            // Uma tentativa anterior parou depois de criar: só falta o que ficou.
+        } else {
+            try await run(arguments)
+        }
 
-        try await addFiles(options, license: license, gitignore: ignored, to: project, author: author, git: git)
+        do {
+            try await addFiles(options, license: license, gitignore: ignored, to: project, author: author, git: git)
+        } catch {
+            throw Failure(message: "O repositório foi criado, mas faltaram os arquivos iniciais. Clique em criar de novo. "
+                + error.localizedDescription)
+        }
+    }
+
+    /// O `origin` do projeto já é o repositório pedido, com a mesma visibilidade.
+    private func isAlreadyCreated(_ options: RepositoryOptions, for project: URL, git: Git) async throws -> Bool {
+        let origin = try await git.run(["remote", "get-url", "origin"], in: project)
+        guard origin.status == 0 else { return false }
+        var path = origin.stdout.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if path.hasSuffix(".git") { path.removeLast(4) }
+        let wanted = "\(options.owner)/\(options.name)".lowercased()
+        guard path == "https://github.com/\(wanted)" || path == "git@github.com:\(wanted)" else { return false }
+        let visibility = try await run(
+            ["repo", "view", "\(options.owner)/\(options.name)", "--json", "visibility", "--jq", ".visibility"])
+        let isPublic = visibility.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == "PUBLIC"
+        guard isPublic == options.isPublic else {
+            throw Failure(message: "O repositório já existe com outra visibilidade. Ajuste no GitHub ou escolha a mesma.")
+        }
+        return true
     }
 
     /// Nunca troca um `README.md` ou `LICENSE` que já exista.
@@ -140,7 +166,11 @@ public struct GitHub: Sendable {
         var added: [String] = []
         func create(_ path: String, _ content: String) throws {
             let url = project.appending(path: path)
-            guard !FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { return }
+            if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+                // Escrito por uma tentativa anterior e ainda não commitado: entra agora.
+                if ProjectFiles.read(path, in: project) == content { added.append(path) }
+                return
+            }
             try Data(content.utf8).write(to: url, options: .atomic)
             added.append(path)
         }
@@ -159,11 +189,16 @@ public struct GitHub: Sendable {
             // O .gitignore do modelo já protege os segredos; o do GitHub entra depois dele.
             let url = project.appending(path: ".gitignore")
             let current = ProjectFiles.read(".gitignore", in: project) ?? ""
-            try Data("\(current)\n# \(name) (modelo do GitHub)\n\(gitignore)".utf8).write(to: url, options: .atomic)
+            let marker = "# \(name) (modelo do GitHub)"
+            if !current.contains(marker) {
+                try Data("\(current)\n\(marker)\n\(gitignore)".utf8).write(to: url, options: .atomic)
+            }
             added.append(".gitignore")
         }
 
         guard !added.isEmpty else { return }
+        let pending = try await git.run(["status", "--porcelain", "--"] + added, in: project)
+        guard !pending.stdout.isEmpty else { return }
         try await git.check(["add", "--"] + added, in: project)
         // Só estes arquivos: o resto do trabalho segue para o Salvar sessão.
         try await git.check(["commit", "-m", "Adiciona \(added.joined(separator: ", "))", "--"] + added, in: project)
