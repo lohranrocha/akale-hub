@@ -26,8 +26,8 @@ App para macOS que reúne **Claude Code**, **Codex** e **Antigravity CLI** (mode
 2. Abra o arquivo e arraste **Akale Hub** para **Applications**.
 3. Na primeira vez o macOS bloqueia, porque o app ainda não tem o selo da Apple. Para liberar: **Ajustes do Sistema > Privacidade e Segurança > Abrir Mesmo Assim**.
 
-Para conferir o arquivo baixado: `shasum -a 256 AkaleHub-0.1.0.dmg` deve mostrar
-`3cb3a5b5167367da9a49c9800b14ab53dfdc3ec144802c97d9f12e4df73b9a2c`.
+Para conferir o arquivo baixado: `shasum -a 256 AkaleHub-0.1.1.dmg` deve mostrar
+`f96e5853ce703aeaf87c47dc1fd7930db77b5d021f3fb5067a98d6b39303e463`.
 
 ## Compilar do código
 
