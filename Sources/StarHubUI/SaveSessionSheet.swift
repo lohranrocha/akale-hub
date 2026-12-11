@@ -132,7 +132,7 @@ struct SaveSessionSheet: View {
             do {
                 var destination = preview.destination
                 if destination == nil, !remote.isEmpty {
-                    try await model.saver.setRemote(remote, in: project.url)
+                    try await model.setRemote(remote, for: project)
                     let updated = try await model.saver.preview(project.url)
                     // A configuração do git pode trocar o endereço digitado: aí a pessoa confirma.
                     guard updated.destination == remote.trimmingCharacters(in: .whitespacesAndNewlines) else {

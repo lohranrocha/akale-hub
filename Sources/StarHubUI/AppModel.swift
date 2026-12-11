@@ -24,6 +24,10 @@ package final class AppModel {
     private(set) var usage: [ProviderID: Result<Usage, UsageReader.Unavailable>] = [:]
     private(set) var usageReadAt: Date?
     private var usageTask: Task<Void, Never>?
+    /// Muda a cada nova detecção, conexão ou desconexão: resultado antigo é descartado.
+    private var generation: [ProviderID: Int] = [:]
+    /// Projetos com uma operação de git em andamento.
+    private var busyProjects: Set<URL> = []
     package var showingProviders = false
     /// O login em andamento, num terminal próprio.
     var login: (id: ProviderID, session: TerminalSession)?
@@ -92,14 +96,14 @@ package final class AppModel {
         environment = loaded.variables
         if let warning = loaded.warning, !warnings.contains(warning) { warnings.append(warning) }
 
-        clis = [:]
         let providers = ProviderID.allCases.map { CLIProvider(id: $0, config: config, environment: loaded.variables) }
-        await withTaskGroup(of: (ProviderID, DetectResult).self) { group in
+        await withTaskGroup(of: (ProviderID, Int, DetectResult).self) { group in
             for provider in providers {
                 let connected = isConnected(provider.id)
-                group.addTask { (provider.id, await provider.detect(checkingLogin: connected)) }
+                let ticket = renew(provider.id)
+                group.addTask { (provider.id, ticket, await provider.detect(checkingLogin: connected)) }
             }
-            for await (id, result) in group { clis[id] = result }
+            for await (id, ticket, result) in group where generation[id] == ticket { clis[id] = result }
         }
         await checkSetup()
         if !offeredProviders, config.connected.isEmpty { showingProviders = true }
@@ -122,12 +126,21 @@ package final class AppModel {
     private func readAccount(_ id: ProviderID) async {
         guard let environment else { return }
         let provider = CLIProvider(id: id, config: config, environment: environment)
-        clis[id] = await provider.detect(checkingLogin: true)
+        let ticket = renew(id)
+        let result = await provider.detect(checkingLogin: true)
+        if generation[id] == ticket { clis[id] = result }
+    }
+
+    private func renew(_ id: ProviderID) -> Int {
+        let next = (generation[id] ?? 0) + 1
+        generation[id] = next
+        return next
     }
 
     /// Só no app: a conta continua conectada na própria CLI.
     func disconnect(_ id: ProviderID) {
         setConnected(config.connected.filter { $0 != id })
+        _ = renew(id)
         usage[id] = nil
     }
 
@@ -141,7 +154,8 @@ package final class AppModel {
     }
 
     func startLogin(_ id: ProviderID) {
-        guard let environment else { return }
+        // Um login por vez: o segundo pedido deixaria o primeiro terminal solto.
+        guard let environment, login == nil else { return }
         let provider = CLIProvider(id: id, config: config, environment: environment)
         do {
             let session = TerminalSession(
@@ -197,10 +211,25 @@ package final class AppModel {
     func saveSession(
         _ project: ProjectSummary, message: String, approved: Set<String>, destination: String? = nil
     ) async throws -> SessionSaver.Result {
+        try await exclusively(project.url) {
+            try await saver.save(project.url, message: message, approved: approved, destination: destination)
+        }
+    }
+
+    func setRemote(_ url: String, for project: ProjectSummary) async throws {
+        try await exclusively(project.url) { try await saver.setRemote(url, in: project.url) }
+    }
+
+    /// Conta como trabalho pendente (⌘Q espera) e roda sozinha naquele projeto.
+    private func exclusively<Value: Sendable>(
+        _ project: URL, _ work: @MainActor () async throws -> Value
+    ) async throws -> Value {
         pendingWork += 1
         defer { pendingWork -= 1 }
-        return try await saver.save(
-            project.url, message: message, approved: approved, destination: destination)
+        while busyProjects.contains(project) { try await Task.sleep(for: .milliseconds(50)) }
+        busyProjects.insert(project)
+        defer { busyProjects.remove(project) }
+        return try await work()
     }
 
     var saver: SessionSaver {
@@ -225,6 +254,7 @@ package final class AppModel {
             if isConnected(id), case .installed(let installation) = result { return (id, installation.executable) }
             return nil
         }
+        let tickets = generation
         await withTaskGroup(of: (ProviderID, Result<Usage, UsageReader.Unavailable>).self) { group in
             for (id, executable) in installed {
                 group.addTask {
@@ -233,7 +263,8 @@ package final class AppModel {
             }
             for await (id, result) in group {
                 // Pode ter sido desconectada durante a consulta.
-                guard isConnected(id) else { continue }
+                // Ou reconectada em outra conta: aí vale a consulta seguinte.
+                guard isConnected(id), generation[id] == tickets[id] else { continue }
                 usage[id] = result
                 log(id, result)
             }
@@ -360,9 +391,7 @@ package final class AppModel {
     }
 
     func closePhase(_ plan: PhaseCloser.Plan, tag: String, in project: ProjectSummary) async throws {
-        pendingWork += 1
-        defer { pendingWork -= 1 }
-        try await closer.close(project.url, tag: tag, plan: plan)
+        try await exclusively(project.url) { try await closer.close(project.url, tag: tag, plan: plan) }
         await refresh()
     }
 
@@ -406,11 +435,11 @@ package final class AppModel {
     }
 
     func createRepository(_ options: RepositoryOptions, for project: ProjectSummary) async throws {
-        pendingWork += 1
-        defer { pendingWork -= 1 }
-        let git = environment.map { Git(environment: $0) } ?? Git()
-        let author = (try? await git.check(["config", "user.name"], in: project.url)) ?? ""
-        try await github.createRepository(options, for: project.url, author: author, git: git)
+        try await exclusively(project.url) {
+            let git = environment.map { Git(environment: $0) } ?? Git()
+            let author = (try? await git.check(["config", "user.name"], in: project.url)) ?? ""
+            try await github.createRepository(options, for: project.url, author: author, git: git)
+        }
     }
 
     func close(_ id: TerminalSession.ID) async {

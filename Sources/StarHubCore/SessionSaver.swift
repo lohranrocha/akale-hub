@@ -53,7 +53,7 @@ public struct SessionSaver: Sendable {
     }
 
     public enum Refusal: Error, Equatable, LocalizedError {
-        case notRepository, detachedHead, severalDestinations, destinationChanged, repositoryFilters, changedWhileSaving
+        case notRepository, detachedHead, severalDestinations, destinationChanged, repositoryFilters, changedWhileSaving, gitBusy
         case inProgress(String)
         case riskyFiles([String])
 
@@ -66,6 +66,7 @@ public struct SessionSaver: Sendable {
             case .repositoryFilters:
                 "Este repositório tem filtros do git configurados, que rodariam programas ao salvar. Salve pelo Terminal se confiar neles."
             case .changedWhileSaving: "Algo mudou no repositório durante o salvamento. Nada foi enviado; tente de novo."
+            case .gitBusy: "Outro git está usando este projeto agora. Espere ele terminar e tente de novo."
             case .inProgress(let operation): "Há um \(operation) pela metade. Termine ou desfaça antes de salvar."
             case .riskyFiles(let paths): "Estes arquivos pedem confirmação: \(paths.joined(separator: ", "))."
             }
@@ -299,6 +300,8 @@ public struct SessionSaver: Sendable {
         _ project: URL, _ state: State, head: String?, message: String, approved: Set<String>, date: Date
     ) async throws -> (Commit, String?) {
         let real = state.gitDir.appending(path: "index")
+        let lock = state.gitDir.appending(path: "index.lock")
+        guard !FileManager.default.fileExists(atPath: lock.path(percentEncoded: false)) else { throw Refusal.gitBusy }
         let before = try? Data(contentsOf: real)
         let prepared = try await staged(project, state)
         defer { try? FileManager.default.removeItem(at: prepared.index) }
@@ -320,13 +323,32 @@ public struct SessionSaver: Sendable {
             ["update-ref", "refs/heads/\(state.branch)", new, head ?? String(repeating: "0", count: new.count)], in: project)
         guard moved.status == 0 else { throw Refusal.changedWhileSaving }
 
-        if (try? Data(contentsOf: real)) == before {
-            _ = try FileManager.default.replaceItemAt(real, withItemAt: prepared.index)
-        } else {
+        if !(try install(prepared.index, over: real, lock: lock, unlessChangedFrom: before)) {
             // Alguém mexeu no índice: só o alinha com o commit, sem tocar nos arquivos.
             try await git.check(["reset", "-q"], in: project)
         }
         return (.committed(hash: String(new.prefix(7))), new)
+    }
+
+    /// Troca o índice com a trava que o próprio git usa, para nenhum outro escrever ao mesmo tempo.
+    private func install(_ prepared: URL, over real: URL, lock: URL, unlessChangedFrom before: Data?) throws -> Bool {
+        let descriptor = open(lock.path(percentEncoded: false), O_CREAT | O_EXCL | O_WRONLY, 0o644)
+        guard descriptor >= 0 else { return false }
+        close(descriptor)
+        do {
+            guard (try? Data(contentsOf: real)) == before else {
+                try FileManager.default.removeItem(at: lock)
+                return false
+            }
+            try Data(contentsOf: prepared).write(to: lock)
+            guard rename(lock.path(percentEncoded: false), real.path(percentEncoded: false)) == 0 else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: lock)
+            throw error
+        }
     }
 
     /// Envia o commit conferido para o endereço conferido, e só para a branch dele.

@@ -195,6 +195,7 @@ O rodapé mostra o uso de cada assinatura, lido na abertura e a cada 5 minutos, 
 
 - **O que é conferido é o que vai.** O commit é preparado num índice separado; os blobs dele, e os dos commits ainda não enviados, são examinados pelo nome e pelo conteúdo (formatos conhecidos de chave e token). A confirmação vale para aquele conteúdo. A branch só avança se estiver onde estava.
 - **O envio vai para o endereço aprovado,** não para o apelido `origin`: o destino é fixado no começo, e uma regra do git que o reescreveria é recusada.
+- **Uma operação de git por projeto de cada vez.** Salvar, fechar fase e criar repositório esperam a anterior; o índice só é trocado com a trava do git (`index.lock`), e o fechamento de fase publica apenas o commit do diário sobre o que o destino já tem.
 - **Nada do repositório roda sozinho:** os ganchos são desligados em todos os comandos do app, e um repositório com filtros locais não é salvo pelo app.
 - Projeto sem repositório no GitHub: o app tem um formulário com as opções da página "novo repositório" (dono, nome, descrição, site, visibilidade, README, `.gitignore`, licença, issues e wiki) e cria tudo com o `gh`, sem abrir o navegador. Privado é o padrão; público exige confirmação. README, licença e `.gitignore` são criados na pasta do projeto, num commit só deles. O login é o do `gh`; o app não guarda token.
 - Antes do commit, o app mostra os arquivos que vão entrar. Nomes com cara de segredo (`.env`, `*.pem`, `*.key`, `credentials.json`, `.npmrc`) e arquivos acima de 50 MB pedem confirmação separada.
