@@ -29,6 +29,20 @@ App para macOS que reúne **Claude Code**, **Codex** e **Antigravity CLI** (mode
 Para conferir o arquivo baixado: `shasum -a 256 AkaleHub-0.1.0.dmg` deve mostrar
 `3cb3a5b5167367da9a49c9800b14ab53dfdc3ec144802c97d9f12e4df73b9a2c`.
 
+## Compilar do código
+
+```bash
+scripts/testar.sh               # testes
+scripts/montar-app.sh --abrir   # monta e abre o app
+scripts/empacotar.sh            # gera o instalador
+```
+
+Precisa do Xcode. Detalhes em `docs/arquitetura.md`.
+
+## Contribuir
+
+Veja `CONTRIBUTING.md`. O código é MIT (arquivo `LICENSE`); o nome "Akale Hub" e o logo identificam este projeto e não fazem parte da licença.
+
 ## Privacidade
 
 O Akale Hub não tem servidor, não coleta dados e não guarda senhas nem tokens. O que sai do seu computador sai pelas ferramentas oficiais que você conectou (as CLIs de IA, o git e o GitHub CLI).
@@ -37,4 +51,4 @@ O Akale Hub não tem servidor, não coleta dados e não guarda senhas nem tokens
 
 Projeto independente, sem vínculo, patrocínio ou endosso de Anthropic, OpenAI ou Google. Claude é marca da Anthropic; Codex e OpenAI são marcas da OpenAI; Gemini é marca da Google LLC. Inclui o SwiftTerm (licença MIT, incluída no app).
 
-Gratuito para usar, fornecido como está, sem garantia. O código-fonte não é aberto.
+Gratuito e de código aberto, fornecido como está, sem garantia.

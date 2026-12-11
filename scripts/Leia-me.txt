@@ -1,0 +1,16 @@
+AKALE HUB
+
+Para instalar
+1. Arraste "Akale Hub" para a pasta Applications (Aplicativos).
+2. Abra o Akale Hub.
+
+Na primeira vez o macOS vai bloquear, porque o app ainda não tem o selo da Apple.
+Para liberar: Ajustes do Sistema > Privacidade e Segurança > role até o fim >
+"Abrir Mesmo Assim". Só é preciso uma vez.
+
+O que você precisa
+- macOS 26 ou mais novo.
+- Pelo menos uma destas, com a sua própria assinatura: Claude Code, Codex ou Antigravity CLI.
+  O app mostra o que falta e como instalar em "Primeiros passos".
+
+O Akale Hub é um projeto independente, sem vínculo com Anthropic, OpenAI ou Google.
