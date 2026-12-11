@@ -75,7 +75,14 @@ struct Sandbox {
     @MainActor
     func model(connecting: Bool = true) async -> AppModel {
         let environment = environment
-        let model = AppModel(processEnvironment: environment) { ShellEnvironment(variables: environment, warning: nil) }
+        let bin = folder.appending(path: "lixeira", directoryHint: .isDirectory)
+        let model = AppModel(
+            processEnvironment: environment,
+            loadShell: { ShellEnvironment(variables: environment, warning: nil) },
+            trash: { url in
+                try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+                try FileManager.default.moveItem(at: url, to: bin.appending(path: url.lastPathComponent))
+            })
         await model.detectCLIs()
         if connecting {
             for id in ProviderID.allCases { await model.connect(id) }

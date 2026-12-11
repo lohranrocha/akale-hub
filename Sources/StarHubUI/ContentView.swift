@@ -33,6 +33,7 @@ package struct ContentView: View {
         .sheet(isPresented: Binding(get: { model.login != nil }, set: { if !$0 { Task { await model.finishLogin() } } })) {
             if let login = model.login { LoginSheet(model: model, id: login.id, session: login.session) }
         }
+        .sheet(item: $model.deleting) { DeleteProjectSheet(model: model, project: $0) }
         .sheet(isPresented: $model.showingNewProject) { NewProjectSheet(model: model) }
         .sheet(isPresented: $model.showingSetup) { SetupSheet(model: model) }
         .sheet(isPresented: $model.showingClosePhase) {

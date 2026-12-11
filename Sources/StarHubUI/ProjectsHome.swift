@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import StarHubCore
 import SwiftUI
@@ -24,8 +25,20 @@ struct ProjectsHome: View {
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(model.projects) { project in
-                        Button { model.selectedProject = project.id } label: { card(project) }
-                            .buttonStyle(.plain)
+                        HStack(spacing: 6) {
+                            Button { model.selectedProject = project.id } label: { card(project) }
+                                .buttonStyle(.plain)
+                            Menu {
+                                Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([project.url]) }
+                                Divider()
+                                Button("Excluir projeto…", role: .destructive) { model.deleting = project }
+                            } label: {
+                                Image(systemName: "ellipsis")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                        }
                     }
                 }
             }

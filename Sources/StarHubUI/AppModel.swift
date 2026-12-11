@@ -66,15 +66,20 @@ package final class AppModel {
 
     private let home = FileManager.default.homeDirectoryForCurrentUser
     private let processEnvironment: [String: String]
+    private let trash: @Sendable (URL) throws -> Void
+    /// Projeto que a pessoa pediu para excluir, aguardando confirmação.
+    var deleting: ProjectSummary?
     private let loadShell: @Sendable () async -> ShellEnvironment
 
     /// Os parâmetros existem para os testes apontarem para uma pasta e um shell próprios.
     package init(
         processEnvironment: [String: String] = ProcessInfo.processInfo.environment,
-        loadShell: @escaping @Sendable () async -> ShellEnvironment = { await ShellEnvironment.load() }
+        loadShell: @escaping @Sendable () async -> ShellEnvironment = { await ShellEnvironment.load() },
+        trash: @escaping @Sendable (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
     ) {
         self.processEnvironment = processEnvironment
         self.loadShell = loadShell
+        self.trash = trash
         root = Self.resolveRoot(environment: processEnvironment, home: home)
         reload()
         Task { await detectCLIs() }
@@ -214,6 +219,31 @@ package final class AppModel {
         try await exclusively(project.url) {
             try await saver.save(project.url, message: message, approved: approved, destination: destination)
         }
+    }
+
+    private var removal: ProjectRemoval {
+        ProjectRemoval(root: root.url, git: environment.map { Git(environment: $0) } ?? Git())
+    }
+
+    func atRisk(_ project: ProjectSummary) async -> [String] {
+        await removal.atRisk(project)
+    }
+
+    /// Encerra as IAs do projeto e manda a pasta para a Lixeira.
+    func deleteProject(_ project: ProjectSummary) async {
+        do {
+            try await exclusively(project.url) {
+                for session in store.sessions(of: project.url) { await close(session.id) }
+                try removal.remove(project.url, trash: trash)
+                drafts[project.url] = nil
+                tab[project.url] = nil
+                split.remove(project.url)
+            }
+            if selectedProject == project.id { selectedProject = nil }
+        } catch {
+            sessionError = "Não foi possível excluir: \(error.localizedDescription)"
+        }
+        refreshProjects()
     }
 
     func setRemote(_ url: String, for project: ProjectSummary) async throws {

@@ -389,3 +389,27 @@ func segundaOpiniaoAbreEmModoDeLeitura(id: ProviderID, flags: String) async thro
     #expect(!(session.view.getSelection() ?? "").contains("respondeu"))
     await finish(sandbox, model)
 }
+
+@MainActor
+@Test func excluirProjetoEncerraAsSessoesEVaiParaALixeira() async throws {
+    let (sandbox, model, project) = try await ready()
+    model.open(.claude, in: project, resume: false)
+    model.loadDraft(project)
+    model.drafts[project.url]?.text += "não salvo"
+    let pid = try #require(model.store.sessions.first).view.process.shellPid
+
+    await model.deleteProject(project)
+
+    #expect(model.sessionError == nil)
+    #expect(model.projects.isEmpty)
+    #expect(model.selectedProject == nil)
+    #expect(model.store.sessions.isEmpty)
+    #expect(!model.hasUnsavedDrafts)
+    // O sistema dá baixa no processo logo depois.
+    for _ in 0..<50 where kill(pid, 0) == 0 { try await Task.sleep(for: .milliseconds(100)) }
+    #expect(kill(pid, 0) != 0)
+    // Foi para a "lixeira", inteiro: nada é apagado.
+    let trashed = sandbox.folder.appending(path: "lixeira/um/hub/contexto.md")
+    #expect(FileManager.default.fileExists(atPath: trashed.path(percentEncoded: false)))
+    sandbox.remove()
+}

@@ -244,6 +244,10 @@ Confere as ferramentas de linha de comando da Apple (sem chamar o git se faltare
 
 A pessoa conecta cada IA que quer usar (`config.json`, campo `connected`). Sem conexão, o app não consulta o limite, não oferece nas listas e não abre. A tela mostra o estado, o e-mail (escondido até clicar) e o plano, quando a CLI informa, e o uso de 5 horas e da semana. "Entrar na conta" roda o login da própria CLI num terminal (`claude auth login`, `codex login`, `agy`). Desconectar só tira do app.
 
+### Excluir projeto
+
+Pelo menu de contexto da barra lateral ou pelo "…" na lista. A janela mostra o que só existe no Mac (sem GitHub, versões não enviadas, arquivos não salvos) e as sessões que serão encerradas. A pasta vai para a Lixeira; o repositório no GitHub não é tocado. Só uma pasta de dentro de `projetos/` pode ser excluída.
+
 ## 8. Testes
 
 - `StarHubCore`: pasta sincronizada, slug, criação de projeto, gerador e detecção de edição, leitura do backlog, montagem do ambiente, Salvar sessão contra um repositório local de teste.

@@ -72,6 +72,8 @@ struct Sidebar: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("Mostrar no Finder") { NSWorkspace.shared.activateFileViewerSelecting([project.url]) }
+            Divider()
+            Button("Excluir projeto…", role: .destructive) { model.deleting = project }
         }
     }
 
