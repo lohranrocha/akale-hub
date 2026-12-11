@@ -39,6 +39,6 @@ O app é um pacote Swift sem projeto do Xcode, então não há teste que clique 
 
 ## Riscos conhecidos que ficam
 
-- Segredos são reconhecidos pelo **nome** do arquivo, não pelo conteúdo.
+- Segredos são reconhecidos por nomes e por formatos conhecidos de chave e token. Uma senha comum escrita num arquivo não é reconhecida.
 - Uma IA em execução já tem acesso à pasta e ao terminal. Ela poderia trocar `hub/` por um atalho no instante da gravação, ou configurar um filtro no git do projeto, que rodaria no próximo status.
 - Um processo que crie a própria sessão (daemon) escapa do encerramento.

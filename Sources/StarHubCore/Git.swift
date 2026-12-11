@@ -6,7 +6,7 @@ public struct GitError: Error, Equatable, Sendable {
 
 /// O git do sistema, sempre com lista de argumentos e sem pedir senha.
 public struct Git: Sendable {
-    private let environment: [String: String]
+    private var environment: [String: String]
 
     public init(environment: [String: String] = ProcessInfo.processInfo.environment) {
         var environment = environment
@@ -18,10 +18,18 @@ public struct Git: Sendable {
         self.environment = environment
     }
 
+    /// O mesmo git com variáveis a mais, como um índice separado.
+    func adding(_ extra: [String: String]) -> Git {
+        // Direto no ambiente: o inicializador descarta variáveis herdadas como GIT_INDEX_FILE.
+        var copy = self
+        copy.environment.merge(extra) { _, new in new }
+        return copy
+    }
+
     public func run(_ arguments: [String], in directory: URL, timeout: Duration = .seconds(60)) async throws -> Command.Output {
         try await Command.run(
             // `core.fsmonitor` de um repositório mandaria o git rodar um programa só por olhar o estado.
-            URL(filePath: "/usr/bin/git"), ["-c", "core.fsmonitor=false"] + arguments, in: directory,
+            URL(filePath: "/usr/bin/git"), ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] + arguments, in: directory,
             environment: environment, timeout: timeout)
     }
 

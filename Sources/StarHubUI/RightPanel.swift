@@ -51,12 +51,12 @@ struct RightPanel: View {
                 Spacer()
                 if let git = model.git {
                     Text("Alterados").foregroundStyle(Theme.muted)
-                    Text("\(git.files.count)")
+                    Text("\(git.changed)")
                         .font(Theme.small.weight(.bold).monospacedDigit())
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .foregroundStyle(git.files.isEmpty ? Theme.text : Theme.onAccent)
-                        .background(git.files.isEmpty ? Theme.elevated : Theme.badge, in: .capsule)
+                        .foregroundStyle(git.changed == 0 ? Theme.text : Theme.onAccent)
+                        .background(git.changed == 0 ? Theme.elevated : Theme.badge, in: .capsule)
                     if git.pendingCommits > 0 { Text("↑\(git.pendingCommits)").foregroundStyle(Theme.success) }
                 }
             }

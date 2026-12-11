@@ -58,7 +58,8 @@ public struct PhaseCloser: Sendable {
         guard tag.wholeMatch(of: /[A-Za-z0-9]([A-Za-z0-9._-]{0,60}[A-Za-z0-9])?/) != nil, !tag.contains("..") else {
             throw Refusal.invalidTag
         }
-        let before = try await SessionSaver(git: git).preview(project)
+        let saver = SessionSaver(git: git)
+        let before = try await saver.preview(project)
         guard before.hasRemote else { throw Refusal.noRemote }
         let message = "Fecha a \(tag)"
         // Um commit pendente só vale se for o de uma tentativa anterior de fechar esta fase.
@@ -66,7 +67,7 @@ public struct PhaseCloser: Sendable {
         if before.pendingCommits == 1 {
             retrying = try await git.check(["log", "-1", "--format=%s"], in: project) == message
         }
-        guard before.files.isEmpty, before.pendingCommits == 0 || retrying else { throw Refusal.unsavedWork }
+        guard try await saver.summary(project).changed == 0, before.pendingCommits == 0 || retrying else { throw Refusal.unsavedWork }
         guard try await git.run(["rev-parse", "--verify", "-q", "refs/tags/\(tag)"], in: project).status != 0 else {
             throw Refusal.tagExists
         }
@@ -88,12 +89,14 @@ public struct PhaseCloser: Sendable {
             return output.status == 0 && !found.isEmpty ? found : value
         }
         let remote = try await config("branch.\(before.branch).remote", default: "origin")
+        // O endereço conferido, não o apelido, que poderia mudar no caminho.
+        guard let destination = before.destination else { throw Refusal.noRemote }
         let ref = try await config("branch.\(before.branch).merge", default: "refs/heads/\(before.branch)")
 
         try await git.check(["tag", "-a", tag, "-m", message, head], in: project)
         let pushed = try await git.run(
             [
-                "-c", "remote.\(remote).mirror=false", "push", "--atomic", "--no-follow-tags", remote,
+                "push", "--atomic", "--no-follow-tags", destination,
                 "\(head):\(ref)", "refs/tags/\(tag):refs/tags/\(tag)",
             ], in: project)
         guard pushed.status == 0 else {
@@ -101,6 +104,8 @@ public struct PhaseCloser: Sendable {
             _ = try await git.run(["tag", "-d", tag], in: project)
             throw Refusal.failed(SessionSaver.explain(pushed))
         }
+        let tracking = "refs/remotes/\(remote)/\(ref.replacingOccurrences(of: "refs/heads/", with: ""))"
+        _ = try await git.run(["update-ref", tracking, head], in: project)
     }
 
     /// Entrada nova no topo do diário.

@@ -41,7 +41,7 @@ package final class AppModel {
     package var showingNewSession = false
     package var showingSave = false
     var closing: TerminalSession.ID?
-    private(set) var git: SessionSaver.Preview?
+    private(set) var git: SessionSaver.Summary?
     private(set) var tasks: [BacklogTask] = []
     private(set) var needsPlan = false
     private(set) var contextOutOfDate = false
@@ -195,12 +195,12 @@ package final class AppModel {
     }
 
     func saveSession(
-        _ project: ProjectSummary, message: String, approvedRisks: Set<String>, destination: String? = nil
+        _ project: ProjectSummary, message: String, approved: Set<String>, destination: String? = nil
     ) async throws -> SessionSaver.Result {
         pendingWork += 1
         defer { pendingWork -= 1 }
         return try await saver.save(
-            project.url, message: message, approvedRisks: approvedRisks, destination: destination)
+            project.url, message: message, approved: approved, destination: destination)
     }
 
     var saver: SessionSaver {
@@ -533,7 +533,7 @@ package final class AppModel {
             git = nil
             return
         }
-        let preview = try? await saver.preview(project.url)
+        let preview = try? await saver.summary(project.url)
         // O projeto pode ter mudado enquanto o git rodava.
         if self.project?.id == project.id, preview != git { git = preview }
     }

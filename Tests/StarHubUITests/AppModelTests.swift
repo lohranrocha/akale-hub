@@ -146,7 +146,7 @@ private func finish(_ sandbox: Sandbox, _ model: AppModel) async {
 @MainActor
 @Test func salvarPeloAppContaComoTrabalhoPendente() async throws {
     let (sandbox, model, project) = try await ready()
-    let result = try await model.saveSession(project, message: "x", approvedRisks: [])
+    let result = try await model.saveSession(project, message: "x", approved: [])
     #expect(result.push == .noRemote)
     #expect(model.pendingWork == 0)
     await finish(sandbox, model)

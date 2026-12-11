@@ -59,7 +59,7 @@ struct SaveSessionSheet: View {
     private func form(_ preview: SessionSaver.Preview) -> some View {
         Text(summary(preview)).foregroundStyle(.secondary)
         if let destination = preview.destination {
-            Text("Vai para \(destination)").font(Theme.mono).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("Vai para \(SessionSaver.redacted(destination))").font(Theme.mono).foregroundStyle(.secondary).textSelection(.enabled)
         }
         if !preview.files.isEmpty {
             ScrollView {
@@ -130,13 +130,22 @@ struct SaveSessionSheet: View {
         error = nil
         Task {
             do {
-                if !preview.hasRemote, !remote.isEmpty {
+                var destination = preview.destination
+                if destination == nil, !remote.isEmpty {
                     try await model.saver.setRemote(remote, in: project.url)
+                    let updated = try await model.saver.preview(project.url)
+                    // A configuração do git pode trocar o endereço digitado: aí a pessoa confirma.
+                    guard updated.destination == remote.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                        self.preview = updated
+                        saving = false
+                        error = "O git vai enviar para outro endereço, mostrado acima. Confira e salve de novo."
+                        return
+                    }
+                    destination = updated.destination
                 }
                 result = try await model.saveSession(
-                    project, message: message, approvedRisks: includeRisky ? preview.riskyPaths : [],
-                    // O endereço digitado agora passa a ser o destino; senão, tem de ser o que estava na tela.
-                    destination: preview.destination)
+                    project, message: message, approved: includeRisky ? preview.approval : [],
+                    destination: destination)
                 await model.refreshGit()
             } catch {
                 self.error = describe(error)

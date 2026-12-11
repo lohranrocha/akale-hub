@@ -23,7 +23,7 @@ private struct Sandbox {
         try await git.check(["init", "--bare", "-b", "main", remote.path(percentEncoded: false)], in: root)
     }
 
-    var saver: SessionSaver { SessionSaver(git: git, sizeLimit: 1000) }
+    var saver: SessionSaver { SessionSaver(git: git, sizeLimit: 5000) }
 
     func connect() async throws {
         try await git.check(["remote", "add", "origin", remote.path(percentEncoded: false)], in: project)
@@ -94,7 +94,7 @@ private struct Sandbox {
     // O .gitignore do modelo já deixa .env de fora; estes passariam.
     try sandbox.write(".env")
     try sandbox.write(".npmrc")
-    try sandbox.write("grande.bin", String(repeating: "x", count: 2000))
+    try sandbox.write("grande.bin", String(repeating: "x", count: 6000))
 
     let preview = try await sandbox.saver.preview(sandbox.project)
     #expect(preview.riskyPaths == [".npmrc", "grande.bin"])
@@ -104,7 +104,7 @@ private struct Sandbox {
     }
     #expect(try await sandbox.git.check(["log", "--format=%s"], in: sandbox.project) == "Cria projeto Um")
 
-    let result = try await sandbox.saver.save(sandbox.project, message: "", approvedRisks: preview.riskyPaths)
+    let result = try await sandbox.saver.save(sandbox.project, message: "", approved: preview.approval)
     #expect(result.commit != .nothingToCommit)
 }
 

@@ -91,7 +91,7 @@ struct TopBar: View {
         HStack(spacing: 10) {
             if let git = model.git {
                 HStack(spacing: 8) {
-                    if !git.files.isEmpty { Text("\(git.files.count)M").foregroundStyle(Theme.warning) }
+                    if git.changed > 0 { Text("\(git.changed)M").foregroundStyle(Theme.warning) }
                     if git.pendingCommits > 0 { Text("↑\(git.pendingCommits)").foregroundStyle(Theme.success) }
                 }
                 .font(.system(size: 11.5, weight: .semibold).monospacedDigit())

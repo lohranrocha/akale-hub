@@ -238,7 +238,7 @@ func restauraDoGitHub() async throws {
     model.selectedProject = project.id
     await model.refresh()
     #expect(model.git?.branch == "main")
-    #expect(model.git?.files.isEmpty == true)
+    #expect(model.git?.changed == 0)
     #expect(model.drafts[project.url]?.text.hasPrefix("# ") == true)
     #expect(!model.tasks.isEmpty)
     for file in ContextFiles.names {
@@ -276,7 +276,7 @@ func enviaAoGitHub() async throws {
     let preview = try await model.saver.preview(project.url)
     #expect(preview.riskyPaths.isEmpty)
     let result = try await model.saveSession(
-        project, message: "Testa o envio pelo Akale Hub", approvedRisks: [], destination: preview.destination)
+        project, message: "Testa o envio pelo Akale Hub", approved: [], destination: preview.destination)
     #expect(result.push == .pushed)
 
     let head = try await git.check(["rev-parse", "HEAD"], in: project.url)
